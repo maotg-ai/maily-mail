@@ -396,6 +396,16 @@ const userService = {
 
 		const exist = await userService.selectByEmailIncludeDel(c, email);
 		if (exist) {
+			// 自愈：管理员用户已建但主邮箱缺失（初始化中途失败）时补建，
+			// 否则登录会因 account 为空报错且再也不重试初始化。
+			const existAccount = await accountService.selectByEmailIncludeDel(c, email);
+			if (!existAccount) {
+				await orm(c).insert(account).values({
+					email,
+					name: emailUtils.getName(email),
+					userId: exist.userId
+				}).onConflictDoNothing().run();
+			}
 			return;
 		}
 
@@ -405,33 +415,32 @@ const userService = {
 		const { os, browser, device } = c.req ? reqUtils.getUserAgent(c) : { os: '', browser: '', device: 'Desktop' };
 		const db = orm(c);
 
-		// 并发初始化时，只有实际创建管理员的请求会同时创建邮箱。
-		await db.batch([
-			db.insert(user).values({
-				email,
-				type: role?.roleId || 1,
-				password: hash,
-				salt,
-				activeTime: dayjs().format('YYYY-MM-DD HH:mm:ss'),
-				createIp: ip,
-				activeIp: ip,
-				os,
-				browser,
-				device
-			}).onConflictDoNothing(),
-			db.insert(account).select(db.select({
-				accountId: sql`NULL`,
-				email: sql`${email}`,
-				name: sql`${emailUtils.getName(email)}`,
-				status: sql`${account.status.default}`,
-				latestEmailTime: sql`NULL`,
-				createTime: account.createTime.default,
-				userId: sql`last_insert_rowid()`,
-				allReceive: sql`${account.allReceive.default}`,
-				sort: sql`${account.sort.default}`,
-				isDel: sql`${account.isDel.default}`
-			}).from(sql`(SELECT 1)`).where(sql`changes() = 1`))
-		]);
+		// 并发初始化时，只有实际创建管理员的请求会同时创建邮箱：
+		// onConflictDoNothing + returning，抢输的请求拿不到行直接返回。
+		// 不要改回 insert().select() 手列字段——account 表后来加了
+		// group_name/fetch_token 列，字段数与表定义对不上会直接抛
+		// "Insert select error: selected fields are not the same..."，
+		// 全新部署第一次打开登录页就挂（老站管理员已存在不走这里）。
+		const created = await db.insert(user).values({
+			email,
+			type: role?.roleId || 1,
+			password: hash,
+			salt,
+			activeTime: dayjs().format('YYYY-MM-DD HH:mm:ss'),
+			createIp: ip,
+			activeIp: ip,
+			os,
+			browser,
+			device
+		}).onConflictDoNothing().returning({ userId: user.userId }).get();
+		if (!created) {
+			return;
+		}
+		await db.insert(account).values({
+			email,
+			name: emailUtils.getName(email),
+			userId: created.userId
+		}).onConflictDoNothing().run();
 	},
 
 	async add(c, params) {
