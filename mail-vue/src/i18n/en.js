@@ -175,6 +175,7 @@ const en = {
     sentVia: 'via {email}',
     sentViaTag: 'Via',
     subject: 'Subject',
+    senderNamePlaceholder: 'Sender name (optional)',
     sender: 'Sender',
     user: 'User',
     searchByContent: 'Enter text to search',

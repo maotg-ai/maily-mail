@@ -175,6 +175,7 @@ const zh = {
     sentVia: '由 {email} 代发',
     sentViaTag: '代发',
     subject: '主题',
+    senderNamePlaceholder: '发件人名字（选填）',
     sender: '发件人',
     user: '用户',
     searchByContent: '输入内容查询',

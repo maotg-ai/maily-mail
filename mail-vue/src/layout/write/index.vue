@@ -7,7 +7,7 @@
             <Icon icon="hugeicons:quill-write-01" width="28" height="28"/>
           </span>
           <span class="sender">{{ $t('sender') }}:</span>
-          <span class="sender-name">{{ form.name }}</span>
+          <el-input v-model="form.name" class="sender-name-input" :placeholder="$t('senderNamePlaceholder')" clearable />
           <span class="send-email"><{{ form.sendEmail }}></span>
         </div>
         <div @click="close" style="cursor: pointer;">
@@ -691,11 +691,11 @@ function open() {
   if (!accountStore.currentAccount.email) {
     form.sendEmail = userStore.user.email;
     form.accountId = userStore.user.account.accountId;
-    form.name = userStore.user.name;
+    form.name = userStore.user.name === (form.sendEmail || '').split('@')[0] ? '' : (userStore.user.name || '');
   } else {
     form.sendEmail = accountStore.currentAccount.email;
     form.accountId = accountStore.currentAccount.accountId;
-    form.name = accountStore.currentAccount.name;
+    form.name = accountStore.currentAccount.name === (form.sendEmail || '').split('@')[0] ? '' : (accountStore.currentAccount.name || '');
   }
   show.value = true;
   editor.value.focus()
@@ -857,6 +857,7 @@ function close() {
         margin-left: 8px;
       }
 
+      .sender-name-input { width: 160px; }
       .sender-name {
         margin-left: 8px;
         font-weight: bold;

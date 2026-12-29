@@ -514,9 +514,10 @@ const emailService = {
 			throw new BizError(t('noSendProvider'));
 		}
 
-		//没有发件人名字自动截取
-		if (!name) {
-			name = emailUtils.getName(accountRow.email);
+		//发件人名字：没填或等于邮箱前缀（账号默认名）时不带显示名，只发邮箱地址
+		name = String(name || '').trim();
+		if (name === emailUtils.getName(accountRow.email)) {
+			name = '';
 		}
 
 		let emailRow = {
@@ -774,7 +775,7 @@ const emailService = {
 	async sendBatchByResend(resendToken, params) {
 		const resend = new Resend(resendToken);
 		const sendForm = {
-			from: `${params.name} <${params.accountEmail}>`,
+			from: params.name ? `${params.name} <${params.accountEmail}>` : params.accountEmail,
 			subject: params.subject,
 			text: params.text,
 			html: params.html
@@ -795,7 +796,7 @@ const emailService = {
 
 	async sendByCloudflareEmail(c, params) {
 		const sendForm = {
-			from: { email: params.accountEmail, name: params.name },
+			from: params.name ? { email: params.accountEmail, name: params.name } : { email: params.accountEmail },
 			to: [...params.receiveEmail],
 			subject: params.subject
 		};
@@ -841,7 +842,7 @@ const emailService = {
 		const resend = new Resend(resendToken);
 
 		const sendForm = {
-			from: `${params.name} <${params.accountEmail}>`,
+			from: params.name ? `${params.name} <${params.accountEmail}>` : params.accountEmail,
 			to: [...params.receiveEmail],
 			subject: params.subject,
 			text: params.text,
