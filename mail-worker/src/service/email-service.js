@@ -505,13 +505,31 @@ const emailService = {
 		if (!resendToken) {
 			resendToken = resendTokens[domain];
 		}
-		const useCloudflareEmail = !!c.env.email;
+		// CF Email Sending：绑定存在 + 后台启用 + 发件域名在允许列表内（留空全部）。
+		const cfDomains = String(settingRow.cfSendDomains || '')
+			.split(',').map(item => item.trim().toLowerCase().replace(/^@/, '')).filter(Boolean);
+		const useCloudflareEmail = !!c.env.email && Number(settingRow.cfSendStatus) === 0
+			&& (cfDomains.length === 0 || cfDomains.includes(domain.toLowerCase()));
 		// SMTP 中继：系统设置启用且发件域名在允许列表内时优先于 Resend/CF。
 		const smtpConfig = resolveSmtpConfig(settingRow, domain);
+		// 发信方式：空/auto 自动（SMTP > Resend > CF）；smtp/resend/cf 强制该渠道。
+		const providerPref = String(settingRow.sendProvider || '').toLowerCase();
+		const provider = ['smtp', 'resend', 'cf'].includes(providerPref) ? providerPref : 'auto';
 
 		//如果接收方存在站外邮箱，又没有发信服务
-		if (!useCloudflareEmail && !resendToken && !smtpConfig && !allInternal) {
-			throw new BizError(t('noSendProvider'));
+		if (!allInternal) {
+			if (provider === 'cf' && !useCloudflareEmail) {
+				throw new BizError('Cloudflare 发信未开通：请在系统设置启用 CF 发信并确认发信域名已在 Cloudflare 开通 Email Sending。');
+			}
+			if (provider === 'smtp' && !smtpConfig) {
+				throw new BizError('SMTP 中继未配置或发件域名不在允许列表内，请联系管理员。');
+			}
+			if (provider === 'resend' && !resendToken) {
+				throw new BizError('Resend 未配置该域名的 Token，请联系管理员。');
+			}
+			if (provider === 'auto' && !useCloudflareEmail && !resendToken && !smtpConfig) {
+				throw new BizError(t('noSendProvider'));
+			}
 		}
 
 		//发件人名字：没填或等于邮箱前缀（账号默认名）时不带显示名，只发邮箱地址
@@ -571,22 +589,22 @@ const emailService = {
 				sendEmail: accountRow.email,
 				ccEmail, bccEmail,
 				messageId: emailRow.messageId,
-				sendType, useCloudflareEmail: !smtpConfig && !resendToken && useCloudflareEmail, roleRow, r2Domain,
+				sendType, useCloudflareEmail: provider === 'cf' || (provider === 'auto' && !smtpConfig && !resendToken && useCloudflareEmail), roleRow, r2Domain,
 				imageDataList, attachments
 			}
 		};
 
-		// 全部站内收件人走本地投递；站外发送优先 SMTP 中继，其次 Resend，
-		// 都没有时走原有 Cloudflare 发信路径。
+		// 全部站内收件人走本地投递；站外按发信方式选渠道，
+		// 自动时优先 SMTP 中继，其次 Resend，最后 Cloudflare。
 		let deliveries;
 		if (allInternal) {
 			deliveries = this.sendInternal(c, context);
-		} else if (smtpConfig) {
-			deliveries = this.sendSmtp(c, context);
-		} else if (resendToken) {
+		} else if (provider === 'cf' || (provider === 'auto' && !smtpConfig && !resendToken)) {
+			deliveries = this.sendCloudflare(c, context);
+		} else if (provider === 'resend' || (provider === 'auto' && !smtpConfig)) {
 			deliveries = this.sendResend(c, context);
 		} else {
-			deliveries = this.sendCloudflare(c, context);
+			deliveries = this.sendSmtp(c, context);
 		}
 
 		const emailResults = [];
@@ -796,7 +814,7 @@ const emailService = {
 
 	async sendByCloudflareEmail(c, params) {
 		const sendForm = {
-			from: params.name ? { email: params.accountEmail, name: params.name } : { email: params.accountEmail },
+			from: params.name ? { email: params.accountEmail, name: params.name } : params.accountEmail,
 			to: [...params.receiveEmail],
 			subject: params.subject
 		};
@@ -829,7 +847,23 @@ const emailService = {
 			};
 		}
 
-		const result = await c.env.email.send(sendForm);
+		let result;
+		try {
+			result = await c.env.email.send(sendForm);
+		} catch (error) {
+			console.error('[cf-email] 发送失败 code=', error?.code || '-', error?.message || error);
+			const code = String(error?.code || '');
+			if (code === 'E_RECIPIENT_PLAN_RESTRICTED' || code === 'E_RECIPIENT_NOT_ALLOWED') {
+				throw new BizError('Cloudflare 免费版只能发给账号里已验证的地址；发给任意收件人需开通 Workers Paid（$5/月含 3000 封）。');
+			}
+			if (code === 'E_SENDER_DOMAIN_NOT_AVAILABLE' || code === 'E_EMAIL_SENDING_NOT_READY') {
+				throw new BizError('发信域名还没开通 Cloudflare Email Sending 或 DNS 还没生效，请联系管理员开通后重试。');
+			}
+			if (code === 'E_DAILY_LIMIT_EXCEEDED') {
+				throw new BizError('Cloudflare 今日发信额度已达上限，明天自动恢复。如需提高额度，请联系管理员。');
+			}
+			throw new BizError('Cloudflare 发信失败，请稍后再试；一直失败请联系管理员。');
+		}
 
 		return {
 			data: {

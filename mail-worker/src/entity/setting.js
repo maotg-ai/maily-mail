@@ -76,6 +76,9 @@ export const setting = sqliteTable('setting', {
 	smtpTls: text('smtp_tls').default('').notNull(),
 	smtpUsername: text('smtp_username').default('').notNull(),
 	smtpPassword: text('smtp_password').default('').notNull(),
-	smtpDomains: text('smtp_domains').default('').notNull()
+	smtpDomains: text('smtp_domains').default('').notNull(),
+	sendProvider: text('send_provider').default('').notNull(),
+	cfSendStatus: integer('cf_send_status').default(1).notNull(),
+	cfSendDomains: text('cf_send_domains').default('').notNull()
 });
 export default setting

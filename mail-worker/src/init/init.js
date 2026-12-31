@@ -69,7 +69,10 @@ const dbInit = {
 			smtp_tls: `TEXT NOT NULL DEFAULT ''`,
 			smtp_username: `TEXT NOT NULL DEFAULT ''`,
 			smtp_password: `TEXT NOT NULL DEFAULT ''`,
-			smtp_domains: `TEXT NOT NULL DEFAULT ''`
+			smtp_domains: `TEXT NOT NULL DEFAULT ''`,
+			send_provider: `TEXT NOT NULL DEFAULT ''`,
+			cf_send_status: `INTEGER NOT NULL DEFAULT 1`,
+			cf_send_domains: `TEXT NOT NULL DEFAULT ''`
 		};
 		let existing;
 		try {
@@ -521,7 +524,10 @@ const dbInit = {
 						smtp_tls TEXT NOT NULL DEFAULT '',
 						smtp_username TEXT NOT NULL DEFAULT '',
 						smtp_password TEXT NOT NULL DEFAULT '',
-						smtp_domains TEXT NOT NULL DEFAULT ''
+						smtp_domains TEXT NOT NULL DEFAULT '',
+						send_provider TEXT NOT NULL DEFAULT '',
+						cf_send_status INTEGER NOT NULL DEFAULT 1,
+						cf_send_domains TEXT NOT NULL DEFAULT ''
 					)
 				`),
 				c.env.db.prepare(`

@@ -184,11 +184,8 @@
                 </div>
               </div>
               <div class="setting-item">
-                <div><span>{{ setting.hasCfEmail ? $t('cloudflareEmailSending') : $t('resendToken') }}</span></div>
-                <div v-if="setting.hasCfEmail">
-                  <span class="status-pill is-on">{{ $t('enabled') }}</span>
-                </div>
-                <div v-else>
+                <div><span>{{ $t('resendToken') }}</span></div>
+                <div>
                   <el-button class="opt-button" style="margin-top: 0" @click="openResendList" size="small"
                              type="primary">
                     <Icon icon="ic:round-list" width="18" height="18"/><span>{{ $t('list') }}</span>
@@ -196,6 +193,20 @@
                   <el-button class="opt-button" style="margin-top: 0" @click="openResendForm" size="small"
                              type="primary">
                     <Icon icon="material-symbols:add-rounded" width="16" height="16"/><span>{{ $t('add') }}</span>
+                  </el-button>
+                </div>
+              </div>
+              <div class="setting-item">
+                <div>
+                  <span>{{ $t('cloudflareEmailSending') }}</span>
+                  <el-tooltip effect="dark" :content="$t('cfSendDesc')">
+                    <Icon class="warning" icon="fe:warning" width="18" height="18"/>
+                  </el-tooltip>
+                </div>
+                <div class="forward">
+                  <span class="status-pill" :class="Number(setting.cfSendStatus) === 0 && setting.hasCfEmail ? 'is-on' : 'is-off'">{{ Number(setting.cfSendStatus) === 0 && setting.hasCfEmail ? $t('enabled') : $t('disabled') }}</span>
+                  <el-button class="opt-button" style="margin-top: 0" @click="openCfSendSetting" size="small" type="primary">
+                    <Icon icon="fluent:settings-48-regular" width="16" height="16"/><span>{{ $t('configure') }}</span>
                   </el-button>
                 </div>
               </div>
@@ -562,6 +573,23 @@
           <el-input type="password" show-password style="margin-top:15px" :placeholder="$t('smtpPassword')" v-model="smtpForm.password"/>
           <el-input type="text" style="margin-top:15px" :placeholder="$t('smtpDomains')" v-model="smtpForm.domains"/>
           <el-button type="primary" :loading="settingLoading" @click="saveSmtpSetting">{{ $t('save') }}</el-button>
+        </form>
+      </el-dialog>
+      <el-dialog v-model="cfSendSettingShow" :title="$t('cloudflareEmailSending')" width="380">
+        <form @submit.prevent>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:15px">
+            <span>{{ $t('enabled') }}</span>
+            <el-switch :active-value="0" :inactive-value="1" v-model="cfSendForm.status"/>
+          </div>
+          <div style="font-size:13px;color:#888;margin-bottom:15px">{{ $t('cfSendDesc') }}</div>
+          <el-select style="width:100%" v-model="cfSendForm.provider" :placeholder="$t('sendProvider')">
+            <el-option :label="$t('sendProviderAuto')" value=""/>
+            <el-option label="SMTP" value="smtp"/>
+            <el-option label="Resend" value="resend"/>
+            <el-option label="Cloudflare" value="cf"/>
+          </el-select>
+          <el-input type="text" style="margin-top:15px" :placeholder="$t('cfSendDomains')" v-model="cfSendForm.domains"/>
+          <el-button type="primary" :loading="settingLoading" @click="saveCfSendSetting">{{ $t('save') }}</el-button>
         </form>
       </el-dialog>
       <el-dialog v-model="turnstileShow" :title="$t('addTurnstileSecret')" width="340"
@@ -1016,6 +1044,7 @@ const userStore = useUserStore();
 const editTitleShow = ref(false)
 const resendTokenFormShow = ref(false)
 const smtpSettingShow = ref(false)
+const cfSendSettingShow = ref(false)
 const receiveApiShow = ref(false)
 const receiveApiLoading = ref(false)
 const receiveApiToken = ref('')
@@ -1061,6 +1090,11 @@ const loginVerifyCountShow = ref(false)
 const resendTokenForm = reactive({
   domain: '',
   token: '',
+})
+const cfSendForm = reactive({
+  status: 1,
+  provider: '',
+  domains: ''
 })
 const smtpForm = reactive({
   status: 1,
@@ -1733,6 +1767,24 @@ function saveSmtpSetting() {
   })
 }
 
+function openCfSendSetting() {
+  cfSendForm.status = Number(setting.value.cfSendStatus ?? 1) === 0 ? 0 : 1
+  cfSendForm.provider = setting.value.sendProvider || ''
+  cfSendForm.domains = setting.value.cfSendDomains || ''
+  cfSendSettingShow.value = true
+}
+
+function saveCfSendSetting() {
+  const form = {
+    cfSendStatus: cfSendForm.status,
+    sendProvider: cfSendForm.provider,
+    cfSendDomains: cfSendForm.domains.trim()
+  }
+  editSetting(form, false)?.then(() => {
+    Object.assign(setting.value, form)
+  })
+}
+
 function openResendForm() {
   resendTokenFormShow.value = true
 }
@@ -1787,6 +1839,9 @@ function change(e) {
   delete settingForm.smtpTls
   delete settingForm.smtpUsername
   delete settingForm.smtpDomains
+  delete settingForm.cfSendStatus
+  delete settingForm.cfSendDomains
+  delete settingForm.sendProvider
   delete settingForm.resendTokens
   editSetting(settingForm, false)
 }
@@ -1828,6 +1883,7 @@ function editSetting(settingForm, refreshStatus = true) {
     editTitleShow.value = false
     resendTokenFormShow.value = false
     smtpSettingShow.value = false
+    cfSendSettingShow.value = false
     turnstileShow.value = false
     tgSettingShow.value = false
     thirdEmailShow.value = false

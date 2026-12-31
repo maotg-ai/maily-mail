@@ -183,6 +183,12 @@ const settingService = {
 		if (params.smtpStatus !== undefined) {
 			params.smtpStatus = Number(params.smtpStatus) === 0 ? 0 : 1;
 		}
+		if (params.cfSendStatus !== undefined) {
+			params.cfSendStatus = Number(params.cfSendStatus) === 0 ? 0 : 1;
+		}
+		if (params.sendProvider !== undefined && !['', 'auto', 'smtp', 'resend', 'cf'].includes(params.sendProvider)) {
+			params.sendProvider = '';
+		}
 
 		if (params.autoRefresh !== undefined) {
 			params.autoRefresh = Number(params.autoRefresh) === 1 ? 1 : 2;
@@ -199,11 +205,11 @@ const settingService = {
 		// 页面 setting 若是旧缓存，smtp 字段为空会把已保存中继冲掉。
 		// SMTP 只能由其专属表单（仅 smtp_* 字段）修改。
 		const keys = Object.keys(params);
-		const isSmtpOnly = keys.every(k => k.startsWith('smtp') || k === 'resendTokens');
+		const isSmtpOnly = keys.every(k => k.startsWith('smtp') || k.startsWith('cfSend') || k === 'sendProvider' || k === 'resendTokens');
 		const update = {};
 		for (const [k, v] of Object.entries(params)) {
 			if (!columns.has(k)) continue;
-			if (!isSmtpOnly && k.startsWith('smtp')) continue;
+			if (!isSmtpOnly && (k.startsWith('smtp') || k.startsWith('cfSend') || k === 'sendProvider')) continue;
 			update[k] = v;
 		}
 		await orm(c).update(setting).set(update).returning().get();
@@ -211,7 +217,7 @@ const settingService = {
 		// send_type='ban'，配置中继前注册的用户绑该角色会被禁发外部邮件，
 		// 管理员误以为要删邮箱重建。只修默认角色的 ban/internal，不动
 		// 管理员自建的限制角色，不删账号、不动邮件。
-		if (isSmtpOnly && update.smtpStatus === 0 && update.smtpHost) {
+		if (isSmtpOnly && ((update.smtpStatus === 0 && update.smtpHost) || update.cfSendStatus === 0)) {
 			await c.env.db.prepare(
 				`UPDATE role SET send_type = 'count',
 				 send_count = CASE WHEN send_count IS NULL OR send_count = 0 THEN 100 ELSE send_count END
